@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>小恐龙跑酷 升级版</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#fff;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding-top:30px;
+  font-family:Arial,sans-serif;
+  transition:background 1s;
+}
+body.night{background:#1a1a2e}
+canvas{border-bottom:2px solid #666}
+.info{margin-bottom:10px;color:#333;font-size:18px}
+body.night .info{color:#fff}
+.tip{margin-top:10px;color:#888;font-size:14px}
+body.night .tip{color:#aaa}
+</style>
+</head>
+<body>
+<div class="info">得分：<span id="score">0</span> &nbsp; 最高分：<span id="highScore">0</span></div>
+<canvas id="game" width="800" height="220"></canvas>
+<div class="tip">空格跳跃 | 下键下蹲 | 游戏结束按R重新开始 | 自动昼夜切换</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const highScoreEl = document.getElementById('highScore');
+
+let dino, obstacles, ground, speed, score, highScore, gameOver;
+let jumpForce, gravity;
+let legFrame = 0;
+let isDuck = false;
+let nightMode = false;
+
+highScore = Number(localStorage.getItem('dinoHighScore') || 0);
+highScoreEl.innerText = highScore;
+
+function resetGame(){
+  dino = {
+    x:50,
+    y:160,
+    w:44,
+    h:48,
+    vy:0,
+    onGround:true
+  }
+  obstacles = [];
+  speed = 6;
+  score = 0;
+  gameOver = false;
+  jumpForce = -13;
+  gravity = 0.6;
+  ground = 190;
+  legFrame = 0;
+  isDuck = false;
+  nightMode = false;
+  document.body.classList.remove('night');
+  spawnObstacle();
+}
+
+function spawnObstacle(){
+  const type = Math.random() > 0.5 ? 'cactus' : 'bird';
+  if(type === 'cactus'){
+    obstacles.push({
+      x:canvas.width,
+      y:ground - 40,
+      w:22,
+      h:40,
+      type
+    })
+  }else{
+    const birdY = [110,140,170];
+    obstacles.push({
+      x:canvas.width,
+      y:birdY[Math.floor(Math.random()*birdY.length)],
+      w:36,
+      h:26,
+      type
+    })
+  }
+}
+
+function jump(){
+  if(dino.onGround && !gameOver && !isDuck){
+    dino.vy = jumpForce;
+    dino.onGround = false;
+  }
+}
+
+function setDuck(state){
+  if(dino.onGround && !gameOver){
+    isDuck = state;
+    if(isDuck){
+      dino.h = 28;
+      dino.y = ground - dino.h;
+    }else{
+      dino.h = 48;
+      dino.y = ground - dino.h;
+    }
+  }
+}
+
+function update(){
+  if(gameOver) return;
+  dino.vy += gravity;
+  dino.y += dino.vy;
+  if(dino.y >= ground - dino.h){
+    dino.y = ground - dino.h;
+    dino.vy = 0;
+    dino.onGround = true;
+  }
+
+  if(dino.onGround){
+    legFrame += 0.25;
+  }
+
+  const currentScore = Math.floor(score/10);
+  if(Math.floor(currentScore / 50) % 2 === 1 && !nightMode){
+    nightMode = true;
+    document.body.classList.add('night');
+  }else if(Math.floor(currentScore / 50) % 2 === 0 && nightMode){
+    nightMode = false;
+    document.body.classList.remove('night');
+  }
+
+  for(let i=0;i<obstacles.length;i++){
+    const ob = obstacles[i];
+    ob.x -= speed;
+    if(
+      dino.x < ob.x + ob.w &&
+      dino.x + dino.w > ob.x &&
+      dino.y < ob.y + ob.h &&
+      dino.y + dino.h > ob.y
+    ){
+      gameOver = true;
+      if(currentScore > highScore){
+        highScore = currentScore;
+        localStorage.setItem('dinoHighScore', highScore);
+        highScoreEl.innerText = highScore;
+      }
+    }
+  }
+  obstacles = obstacles.filter(o=>o.x + o.w > 0);
+  if(obstacles.length === 0 || obstacles[obstacles.length-1].x < canvas.width - 300){
+    spawnObstacle();
+  }
+
+  score++;
+  scoreEl.innerText = currentScore;
+  speed = 6 + Math.floor(score/500);
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.beginPath();
+  ctx.moveTo(0,ground);
+  ctx.lineTo(canvas.width,ground);
+  ctx.strokeStyle= nightMode ? "#aaa" : "#666";
+  ctx.stroke();
+
+  ctx.fillStyle = nightMode ? "#fff" : "#333";
+  ctx.fillRect(dino.x,dino.y,dino.w,dino.h);
+  ctx.fillStyle = nightMode ? "#1a1a2e" : "#fff";
+  ctx.fillRect(dino.x+30,dino.y+8,6,6);
+
+  ctx.fillStyle = nightMode ? "#fff" : "#333";
+  const legOffset = Math.sin(legFrame)*4;
+  if(!isDuck){
+    ctx.fillRect(dino.x+8, dino.y+dino.h, 5, 8 + legOffset);
+    ctx.fillRect(dino.x+22, dino.y+dino.h, 5, 8 - legOffset);
+  }
+
+  for(const ob of obstacles){
+    ctx.fillStyle = nightMode ? "#fff" : "#222";
+    ctx.fillRect(ob.x,ob.y,ob.w,ob.h);
+  }
+
+  if(gameOver){
+    ctx.fillStyle = nightMode ? "#fff" : "#000";
+    ctx.font="28px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("游戏结束！按R重新开始", canvas.width/2, 100);
+  }
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', e=>{
+  if(e.code === 'Space'){
+    e.preventDefault();
+    jump();
+  }
+  if(e.code === 'ArrowDown'){
+    e.preventDefault();
+    setDuck(true);
+  }
+  if(e.code === 'KeyR' && gameOver){
+    resetGame();
+  }
+})
+document.addEventListener('keyup', e=>{
+  if(e.code === 'ArrowDown'){
+    setDuck(false);
+  }
+})
+
+canvas.addEventListener('click', ()=>{
+  if(gameOver){
+    resetGame();
+  }else{
+    jump();
+  }
+})
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
